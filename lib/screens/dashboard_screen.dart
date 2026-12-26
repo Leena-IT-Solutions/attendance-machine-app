@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../services/iap_service.dart';
 import 'home_screen.dart';
 import 'employee_screen.dart';
+import 'reports_screen.dart';
 import 'settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -16,6 +17,15 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int _selectedIndex = 0;
+  final GlobalKey<ReportsScreenState> _reportsKey =
+      GlobalKey<ReportsScreenState>();
+
+  late final List<Widget> _screens = [
+    const HomeScreen(),
+    const EmployeeScreen(),
+    ReportsScreen(key: _reportsKey),
+    const SettingsScreen(),
+  ];
 
   @override
   void initState() {
@@ -35,16 +45,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
-  static const List<Widget> _screens = [
-    HomeScreen(),
-    EmployeeScreen(),
-    SettingsScreen(),
-  ];
-
   void _onItemTapped(int index) {
     setState(() {
       _selectedIndex = index;
     });
+    if (index == 2) {
+      _reportsKey.currentState?.refreshData();
+    }
   }
 
   @override
@@ -71,6 +78,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: Icon(Icons.people_outline),
             activeIcon: Icon(Icons.people),
             label: 'Employees',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.analytics_outlined),
+            activeIcon: Icon(Icons.analytics),
+            label: 'Reports',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),

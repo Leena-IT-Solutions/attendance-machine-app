@@ -9,10 +9,10 @@ class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
   @override
-  State<ReportsScreen> createState() => _ReportsScreenState();
+  State<ReportsScreen> createState() => ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen>
+class ReportsScreenState extends State<ReportsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
@@ -97,14 +97,21 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
   }
 
+  void refreshData() {
+    _loadEmployees();
+    _fetchCompanySummaryData();
+  }
+
   Future<void> _loadEmployees() async {
     try {
       final list = await ApiService.getEmployees();
       if (mounted) {
         setState(() {
           _employeesList = list;
-          if (list.isNotEmpty) {
-            _selectedEmployeeCode = list.first['code'];
+          final hasSelected =
+              list.any((e) => e['code'] == _selectedEmployeeCode);
+          if (!hasSelected) {
+            _selectedEmployeeCode = list.isNotEmpty ? list.first['code'] : null;
           }
         });
         if (_tabController.index == 1 && _selectedEmployeeCode != null) {
