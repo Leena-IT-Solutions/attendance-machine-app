@@ -108,38 +108,94 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () async {
-                  final authenticated = await DeviceAuthHelper.authenticateWithFallback(
-                    context,
-                    reason: 'Please authenticate to start the Face Scanner',
-                  );
-                  if (authenticated && context.mounted) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const FaceScannerScreen(),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () async {
+                    final authenticated =
+                        await DeviceAuthHelper.authenticateWithFallback(
+                          context,
+                          reason:
+                              'Please authenticate to start the Face Scanner',
+                        );
+                    if (authenticated && context.mounted) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const FaceScannerScreen(),
+                        ),
+                      );
+                    }
+                  },
+                  child: Ink(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 22,
+                      horizontal: 22,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF4F46E5), Color(0xFF3730A3)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    );
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.indigo,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  elevation: 4,
-                  shadowColor: Colors.indigo.withValues(alpha: 0.3),
-                ),
-                icon: const Icon(Icons.qr_code_scanner, size: 24),
-                label: const Text(
-                  'START FACE SCANNER',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          alignment: Alignment.center,
+                          child: const _FaceScannerIcon(size: 30),
+                        ),
+                        const SizedBox(width: 16),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'START FACE SCANNER',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Launch live biometric attendance kiosk',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          color: Colors.white.withValues(alpha: 0.85),
+                          size: 18,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -381,4 +437,70 @@ class _HomeScreenState extends State<HomeScreen> {
       return timeStr;
     }
   }
+}
+
+class _FaceScannerIcon extends StatelessWidget {
+  final double size;
+  const _FaceScannerIcon({this.size = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _FaceViewfinderPainter(),
+        child: Center(
+          child: Icon(
+            Icons.face_rounded,
+            color: Colors.white,
+            size: size * 0.60,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FaceViewfinderPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+
+    final double corner = size.width * 0.26;
+    final double r = size.width * 0.14;
+    final double w = size.width;
+    final double h = size.height;
+
+    final path = Path()
+      // Top-left bracket
+      ..moveTo(0, corner)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..lineTo(corner, 0)
+      // Top-right bracket
+      ..moveTo(w - corner, 0)
+      ..lineTo(w - r, 0)
+      ..quadraticBezierTo(w, 0, w, r)
+      ..lineTo(w, corner)
+      // Bottom-right bracket
+      ..moveTo(w, h - corner)
+      ..lineTo(w, h - r)
+      ..quadraticBezierTo(w, h, w - r, h)
+      ..lineTo(w - corner, h)
+      // Bottom-left bracket
+      ..moveTo(corner, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, h - corner);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
