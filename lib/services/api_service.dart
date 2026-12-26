@@ -325,7 +325,9 @@ class ApiService {
     }
   }
 
-  static Future<void> createEmployee(Map<String, dynamic> employeeData) async {
+  static Future<Map<String, dynamic>> createEmployee(
+    Map<String, dynamic> employeeData,
+  ) async {
     final headers = await _getHeaders();
     final response = await http.post(
       Uri.parse('$baseUrl/employees'),
@@ -334,14 +336,16 @@ class ApiService {
     );
 
     _handleResponse(response);
+    final data = jsonDecode(response.body);
 
-    if (response.statusCode != 200) {
-      final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(data['employee'] ?? {});
+    } else {
       throw Exception(data['message'] ?? 'Failed to create employee');
     }
   }
 
-  static Future<void> updateEmployee(
+  static Future<Map<String, dynamic>> updateEmployee(
     int id,
     Map<String, dynamic> employeeData,
   ) async {
@@ -353,9 +357,11 @@ class ApiService {
     );
 
     _handleResponse(response);
+    final data = jsonDecode(response.body);
 
-    if (response.statusCode != 200) {
-      final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(data['employee'] ?? {});
+    } else {
       throw Exception(data['message'] ?? 'Failed to update employee');
     }
   }

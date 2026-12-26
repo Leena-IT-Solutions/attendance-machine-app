@@ -332,9 +332,6 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
   Map<String, dynamic> _getFinalSignature() {
     return {
       'image_bytes': _capturedImageBytes,
-      'face_signature': {
-        'straight': List.filled(512, 0.0), // Placeholder matching default active dimension
-      }
     };
   }
 
@@ -402,12 +399,12 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
                     CircularProgressIndicator(color: Colors.blue),
                     SizedBox(height: 20),
                     Text(
-                      "Loading AI Model...",
+                      "Preparing Face Scanner...",
                       style: TextStyle(color: Colors.white, fontSize: 18),
                     ),
                     SizedBox(height: 10),
                     Text(
-                      "Please ensure assets/model/mobile_facenet.tflite exists",
+                      "Initializing camera & guided alignment",
                       style: TextStyle(color: Colors.white54, fontSize: 12),
                     ),
                   ],

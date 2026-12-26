@@ -113,25 +113,50 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
                   itemCount: _employees.length,
                   itemBuilder: (context, index) {
                     final emp = _employees[index];
+                    final hasBiometrics = emp['face_signature'] is Map &&
+                        (emp['face_signature'] as Map).isNotEmpty;
                     return Card(
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       child: ListTile(
-                        leading: CircleAvatar(
-                          radius: 25,
-                          backgroundColor: Colors.indigo[50],
-                          child: ClipOval(
-                            child: emp['photo_url'] != null
-                                ? CachedNetworkImage(
-                                    imageUrl: ApiService.fixUrl(emp['photo_url']),
-                                    fit: BoxFit.cover,
-                                    width: 50,
-                                    height: 50,
-                                    placeholder: (context, url) => const CircularProgressIndicator(strokeWidth: 2),
-                                    errorWidget: (context, url, error) => const Icon(Icons.person, color: Colors.indigo),
-                                  )
-                                : const Icon(Icons.person, color: Colors.indigo),
-                          ),
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            CircleAvatar(
+                              radius: 25,
+                              backgroundColor: Colors.indigo[50],
+                              child: ClipOval(
+                                child: emp['photo_url'] != null
+                                    ? CachedNetworkImage(
+                                        imageUrl: ApiService.fixUrl(emp['photo_url']),
+                                        fit: BoxFit.cover,
+                                        width: 50,
+                                        height: 50,
+                                        placeholder: (context, url) => const CircularProgressIndicator(strokeWidth: 2),
+                                        errorWidget: (context, url, error) => const Icon(Icons.person, color: Colors.indigo),
+                                      )
+                                    : const Icon(Icons.person, color: Colors.indigo),
+                              ),
+                            ),
+                            Positioned(
+                              bottom: -1,
+                              right: -1,
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: hasBiometrics ? const Color(0xFF059669) : const Color(0xFFD97706),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 2),
+                                ),
+                                child: Icon(
+                                  hasBiometrics ? Icons.check_rounded : Icons.priority_high_rounded,
+                                  size: 10,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         title: Text(emp['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Column(
