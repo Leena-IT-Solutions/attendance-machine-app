@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 
 /// Parameter class to pass necessary data to the background isolate.
@@ -38,6 +40,138 @@ class YUVConversionParams {
 }
 
 class ImageUtils {
+  /// Converts a [CameraImage] into a properly packed [InputImage] for Google ML Kit.
+  ///
+  /// Fixes the Medium resolution (720x480) failure on Android where hardware ISPs
+  /// pad `bytesPerRow` to a multiple of 64 (e.g. 768 bytes for width 720).
+  /// ML Kit's `InputImage.fromByteArray(..., NV21)` ignores `bytesPerRow` and requires
+  /// tightly-packed rows (`stride == width`) plus interleaved `V, U` chroma pairs.
+  static InputImage? cameraImageToInputImage(
+    CameraImage image,
+    CameraDescription camera,
+  ) {
+    final rotation = InputImageRotationValue.fromRawValue(
+      camera.sensorOrientation,
+    );
+    if (rotation == null || image.planes.isEmpty) return null;
+
+    final int width = image.width;
+    final int height = image.height;
+
+    if (Platform.isIOS) {
+      final plane = image.planes.first;
+      return InputImage.fromBytes(
+        bytes: plane.bytes,
+        metadata: InputImageMetadata(
+          size: Size(width.toDouble(), height.toDouble()),
+          rotation: rotation,
+          format: InputImageFormat.bgra8888,
+          bytesPerRow: plane.bytesPerRow,
+        ),
+      );
+    }
+
+    final Uint8List nv21Bytes = _packCameraImageToNv21(image);
+    return InputImage.fromBytes(
+      bytes: nv21Bytes,
+      metadata: InputImageMetadata(
+        size: Size(width.toDouble(), height.toDouble()),
+        rotation: rotation,
+        format: InputImageFormat.nv21,
+        bytesPerRow: width,
+      ),
+    );
+  }
+
+  /// Packs 1-, 2-, or 3-plane YUV420 [CameraImage] buffers into a tightly-packed
+  /// NV21 buffer (`width * height + 2 * (width ~/ 2) * (height ~/ 2)` bytes),
+  /// stripping any hardware row-stride padding (such as 768 -> 720 on Medium preset).
+  static Uint8List _packCameraImageToNv21(CameraImage image) {
+    final int width = image.width;
+    final int height = image.height;
+    final int ySize = width * height;
+    final int uvWidth = width >> 1;
+    final int uvHeight = height >> 1;
+    final int uvSize = uvWidth * uvHeight * 2;
+    final int totalSize = ySize + uvSize;
+
+    final planes = image.planes;
+    final yPlane = planes[0];
+    final Uint8List yBytes = yPlane.bytes;
+    final int yRowStride = yPlane.bytesPerRow;
+
+    // 1-plane already packed NV21 fast path
+    if (planes.length == 1 && yRowStride == width && yBytes.length >= totalSize) {
+      return yBytes.length == totalSize
+          ? yBytes
+          : Uint8List.sublistView(yBytes, 0, totalSize);
+    }
+
+    final Uint8List nv21 = Uint8List(totalSize);
+
+    // 1. Copy Y luminance plane, stripping row-stride padding when yRowStride > width
+    if (yRowStride == width && yBytes.length >= ySize) {
+      nv21.setRange(0, ySize, yBytes, 0);
+    } else {
+      int dstOffset = 0;
+      int srcOffset = 0;
+      for (int row = 0; row < height; row++) {
+        final int available = yBytes.length - srcOffset;
+        if (available <= 0) break;
+        final int copyLen = available < width ? available : width;
+        nv21.setRange(dstOffset, dstOffset + copyLen, yBytes, srcOffset);
+        dstOffset += width;
+        srcOffset += yRowStride;
+      }
+    }
+
+    // 2. Copy and interleave VU chroma plane (NV21 = V, U, V, U...)
+    if (planes.length == 2) {
+      final uvPlane = planes[1];
+      final Uint8List uvBytes = uvPlane.bytes;
+      final int uvRowStride = uvPlane.bytesPerRow;
+      final int rowBytes = uvWidth * 2;
+
+      if (uvRowStride == rowBytes && uvBytes.length >= uvSize) {
+        nv21.setRange(ySize, ySize + uvSize, uvBytes, 0);
+      } else {
+        int dstOffset = ySize;
+        int srcOffset = 0;
+        for (int row = 0; row < uvHeight; row++) {
+          final int available = uvBytes.length - srcOffset;
+          if (available <= 0) break;
+          final int copyLen = available < rowBytes ? available : rowBytes;
+          nv21.setRange(dstOffset, dstOffset + copyLen, uvBytes, srcOffset);
+          dstOffset += rowBytes;
+          srcOffset += uvRowStride;
+        }
+      }
+    } else if (planes.length >= 3) {
+      final uPlane = planes[1];
+      final vPlane = planes[2];
+      final Uint8List uBytes = uPlane.bytes;
+      final Uint8List vBytes = vPlane.bytes;
+      final int uRowStride = uPlane.bytesPerRow;
+      final int vRowStride = vPlane.bytesPerRow;
+      final int uPixelStride = uPlane.bytesPerPixel ?? 1;
+      final int vPixelStride = vPlane.bytesPerPixel ?? 1;
+
+      int dst = ySize;
+      for (int row = 0; row < uvHeight; row++) {
+        final int vRowStart = row * vRowStride;
+        final int uRowStart = row * uRowStride;
+        for (int col = 0; col < uvWidth; col++) {
+          final int vIdx = vRowStart + col * vPixelStride;
+          final int uIdx = uRowStart + col * uPixelStride;
+          nv21[dst++] = vIdx < vBytes.length ? vBytes[vIdx] : 128;
+          nv21[dst++] = uIdx < uBytes.length ? uBytes[uIdx] : 128;
+        }
+      }
+    }
+
+    return nv21;
+  }
+
   /// Converts a [CameraImage] in YUV420 format and crops the face bounding box
   /// asynchronously using a background [Isolate].
   static Future<img.Image> convertAndCropYUV420Async(
@@ -140,6 +274,40 @@ class ImageUtils {
     final planes = params.planeBytes;
     final int numPlanes = planes.length;
 
+    if (numPlanes == 1 && params.isIOS) {
+      // Single-plane BGRA8888 on iOS
+      final Uint8List bgra = planes[0];
+      final int rowStride = params.planeBytesPerRow[0];
+      final int pixelStride = params.planeBytesPerPixel[0] ?? 4;
+      final croppedImage = img.Image(width: cropWidth, height: cropHeight);
+
+      for (int y = 0; y < cropHeight; y++) {
+        final int rowOffset = (top + y) * rowStride;
+        for (int x = 0; x < cropWidth; x++) {
+          final int idx = rowOffset + (left + x) * pixelStride;
+          if (idx + 2 < bgra.length) {
+            final int b = bgra[idx];
+            final int g = bgra[idx + 1];
+            final int r = bgra[idx + 2];
+            croppedImage.setPixelRgb(x, y, r, g, b);
+          }
+        }
+      }
+
+      img.Image rotated = croppedImage;
+      if (params.sensorOrientation == 90) {
+        rotated = img.copyRotate(croppedImage, angle: 90);
+      } else if (params.sensorOrientation == 180) {
+        rotated = img.copyRotate(croppedImage, angle: 180);
+      } else if (params.sensorOrientation == 270) {
+        rotated = img.copyRotate(croppedImage, angle: 270);
+      }
+      if (params.isFrontCamera) {
+        rotated = img.copyFlip(rotated, direction: img.FlipDirection.horizontal);
+      }
+      return rotated;
+    }
+
     if (numPlanes < 2) {
       debugPrint('--- AI WARNING: Camera sent only 1 plane. ---');
       return img.Image(width: cropWidth, height: cropHeight);
@@ -159,39 +327,43 @@ class ImageUtils {
     }
 
     final int yRowStride = params.planeBytesPerRow[0];
-    final int uvRowStride = params.planeBytesPerRow[1];
-    final int uvPixelStride = params.planeBytesPerPixel[1] ?? 1;
+    final int uRowStride = params.planeBytesPerRow[1];
+    final int vRowStride = numPlanes == 3 ? params.planeBytesPerRow[2] : uRowStride;
+    final int uPixelStride = params.planeBytesPerPixel[1] ?? 1;
+    final int vPixelStride = numPlanes == 3 ? (params.planeBytesPerPixel[2] ?? 1) : uPixelStride;
 
     final croppedImage = img.Image(width: cropWidth, height: cropHeight);
 
     for (int y = 0; y < cropHeight; y++) {
       final int actualY = top + y;
-      final int uvRowOffset = (actualY >> 1) * uvRowStride;
+      final int uRowOffset = (actualY >> 1) * uRowStride;
+      final int vRowOffset = (actualY >> 1) * vRowStride;
       final int yRowOffset = actualY * yRowStride;
 
       for (int x = 0; x < cropWidth; x++) {
         final int actualX = left + x;
         
         final int yIndex = (yRowOffset + actualX).clamp(0, yPlane.length - 1);
-        final int uvIndex = (uvRowOffset + (actualX >> 1) * uvPixelStride).clamp(0, uPlane.length - 1);
+        final int uIndex = (uRowOffset + (actualX >> 1) * uPixelStride).clamp(0, uPlane.length - 1);
+        final int vIndex = (vRowOffset + (actualX >> 1) * vPixelStride).clamp(0, vPlane.length - 1);
 
         final int yp = yPlane[yIndex];
 
         int up, vp;
         if (numPlanes == 3) {
-          up = uPlane[uvIndex];
-          vp = vPlane[uvIndex < vPlane.length ? uvIndex : vPlane.length - 1];
+          up = uPlane[uIndex];
+          vp = vPlane[vIndex];
         } else {
           // NV21 or NV12
           final bytes = planes[1];
           if (params.isIOS) {
             // NV12 format on iOS: plane 1 is U, V, U, V...
-            up = bytes[uvIndex.clamp(0, bytes.length - 1)];
-            vp = bytes[(uvIndex + 1).clamp(0, bytes.length - 1)];
+            up = bytes[uIndex.clamp(0, bytes.length - 1)];
+            vp = bytes[(uIndex + 1).clamp(0, bytes.length - 1)];
           } else {
             // NV21 format: plane 1 is V, U, V, U...
-            vp = bytes[uvIndex.clamp(0, bytes.length - 1)];
-            up = bytes[(uvIndex + 1).clamp(0, bytes.length - 1)];
+            vp = bytes[uIndex.clamp(0, bytes.length - 1)];
+            up = bytes[(uIndex + 1).clamp(0, bytes.length - 1)];
           }
         }
 

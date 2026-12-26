@@ -39,12 +39,20 @@ class SettingsProvider extends ChangeNotifier {
     });
   }
 
+  static String _normalizeResolution(dynamic raw) {
+    final val = (raw?.toString() ?? 'medium').toLowerCase().trim();
+    if (val == 'low' || val == 'medium' || val == 'high') {
+      return val;
+    }
+    return 'medium';
+  }
+
   Future<void> _loadSettings() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       _matchThreshold = prefs.getDouble('match_threshold') ?? 0.80;
       _showMaskWarning = prefs.getBool('show_mask_warning') ?? true;
-      _cameraResolution = prefs.getString('camera_resolution') ?? 'medium';
+      _cameraResolution = _normalizeResolution(prefs.getString('camera_resolution'));
       _enableBlinkLiveness = prefs.getBool('enable_blink_liveness') ?? true;
       _requireScannerAuth = prefs.getBool('require_scanner_auth') ?? true;
       _kioskPin = prefs.getString('kiosk_pin') ?? '';
@@ -79,7 +87,7 @@ class SettingsProvider extends ChangeNotifier {
       }
     }
     if (settingsMap.containsKey('camera_resolution')) {
-      _cameraResolution = settingsMap['camera_resolution'] ?? 'medium';
+      _cameraResolution = _normalizeResolution(settingsMap['camera_resolution']);
     }
     if (settingsMap.containsKey('enable_blink_liveness')) {
       final val = settingsMap['enable_blink_liveness'];
@@ -174,10 +182,11 @@ class SettingsProvider extends ChangeNotifier {
   }
 
   Future<void> setCameraResolution(String value) async {
-    _cameraResolution = value;
+    final normalized = _normalizeResolution(value);
+    _cameraResolution = normalized;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('camera_resolution', value);
+    await prefs.setString('camera_resolution', normalized);
     await _uploadSettingsToServer();
   }
 

@@ -115,9 +115,32 @@ class _FaceScannerScreenState extends State<FaceScannerScreen> {
         _cameras[_selectedCameraIndex],
         preset,
         enableAudio: false,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.yuv420
+            : ImageFormatGroup.bgra8888,
       );
 
-      await _controller!.initialize();
+      try {
+        await _controller!.initialize();
+      } catch (initError) {
+        if (preset == ResolutionPreset.medium) {
+          debugPrint(
+            'Medium preset failed on device ($initError), falling back to High...',
+          );
+          await _controller?.dispose();
+          _controller = CameraController(
+            _cameras[_selectedCameraIndex],
+            ResolutionPreset.high,
+            enableAudio: false,
+            imageFormatGroup: Platform.isAndroid
+                ? ImageFormatGroup.yuv420
+                : ImageFormatGroup.bgra8888,
+          );
+          await _controller!.initialize();
+        } else {
+          rethrow;
+        }
+      }
       if (!mounted) return;
 
       _controller!.startImageStream(_processCameraImage);
@@ -441,43 +464,7 @@ class _FaceScannerScreenState extends State<FaceScannerScreen> {
 
   InputImage? _inputImageFromCameraImage(CameraImage image) {
     if (_controller == null) return null;
-
-    final sensorOrientation = _controller!.description.sensorOrientation;
-    final rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
-    if (rotation == null) return null;
-
-    // Manual NV21 construction for maximum Android compatibility
-    final planes = image.planes;
-    final yPlane = planes[0];
-
-    Uint8List bytes;
-    if (planes.length == 3) {
-      // Concatenate Y, V, and U planes for NV21
-      final WriteBuffer allBytes = WriteBuffer();
-      allBytes.putUint8List(yPlane.bytes);
-      allBytes.putUint8List(planes[2].bytes); // V plane
-      allBytes.putUint8List(planes[1].bytes); // U plane
-      bytes = allBytes.done().buffer.asUint8List();
-    } else if (planes.length == 2) {
-      final WriteBuffer allBytes = WriteBuffer();
-      allBytes.putUint8List(yPlane.bytes);
-      allBytes.putUint8List(planes[1].bytes);
-      bytes = allBytes.done().buffer.asUint8List();
-    } else {
-      bytes = yPlane.bytes; // Fallback
-    }
-
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: Platform.isAndroid
-            ? InputImageFormat.nv21
-            : InputImageFormat.bgra8888,
-        bytesPerRow: yPlane.bytesPerRow,
-      ),
-    );
+    return ImageUtils.cameraImageToInputImage(image, _controller!.description);
   }
 
   @override
@@ -509,7 +496,7 @@ class _FaceScannerScreenState extends State<FaceScannerScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: _canExit,
-      onPopInvoked: (didPop) async {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         await _requestExit();
       },

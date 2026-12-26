@@ -77,6 +77,9 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
         _cameras[_selectedCameraIndex],
         preset,
         enableAudio: false,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.yuv420
+            : ImageFormatGroup.bgra8888,
       );
 
       await _controller!.initialize();
@@ -337,43 +340,7 @@ class _FaceRegistrationScreenState extends State<FaceRegistrationScreen> {
 
   InputImage? _inputImageFromCameraImage(CameraImage image) {
     if (_controller == null) return null;
-
-    final sensorOrientation = _controller!.description.sensorOrientation;
-    final rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
-    if (rotation == null) return null;
-
-    // Manual NV21 construction for maximum Android compatibility
-    final planes = image.planes;
-    final yPlane = planes[0];
-
-    Uint8List bytes;
-    if (planes.length == 3) {
-      // Concatenate Y, V, and U planes for NV21 (Y, then V, then U)
-      final WriteBuffer allBytes = WriteBuffer();
-      allBytes.putUint8List(yPlane.bytes);
-      allBytes.putUint8List(planes[2].bytes); // V plane
-      allBytes.putUint8List(planes[1].bytes); // U plane
-      bytes = allBytes.done().buffer.asUint8List();
-    } else if (planes.length == 2) {
-      final WriteBuffer allBytes = WriteBuffer();
-      allBytes.putUint8List(yPlane.bytes);
-      allBytes.putUint8List(planes[1].bytes);
-      bytes = allBytes.done().buffer.asUint8List();
-    } else {
-      bytes = yPlane.bytes; // Fallback
-    }
-
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: Platform.isAndroid
-            ? InputImageFormat.nv21
-            : InputImageFormat.bgra8888,
-        bytesPerRow: yPlane.bytesPerRow,
-      ),
-    );
+    return ImageUtils.cameraImageToInputImage(image, _controller!.description);
   }
 
   @override
