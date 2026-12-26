@@ -42,6 +42,29 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> completeMobileRegistration({
+    required String phone,
+    required String verificationToken,
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final data = await ApiService.completeMobileRegistration(
+        phone: phone,
+        verificationToken: verificationToken,
+        name: name,
+        email: email,
+        password: password,
+      );
+      _user = data['user'];
+      _isAuthenticated = true;
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> register(String name, String email, String phone, String password, String passwordConfirmation) async {
     try {
       final data = await ApiService.register(

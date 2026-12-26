@@ -58,6 +58,106 @@ class ApiService {
     };
   }
 
+  static String _extractApiError(Map<String, dynamic> data, String fallback) {
+    if (data['errors'] is Map) {
+      final errors = data['errors'] as Map;
+      if (errors.isNotEmpty) {
+        final firstVal = errors.values.first;
+        if (firstVal is List && firstVal.isNotEmpty) {
+          return firstVal.first.toString();
+        }
+      }
+    }
+    return data['message']?.toString() ?? fallback;
+  }
+
+  static Future<Map<String, dynamic>> checkMobile(String phone) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/check-mobile'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'phone': phone}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data;
+    }
+    throw Exception(_extractApiError(data, 'Unable to check mobile number'));
+  }
+
+  static Future<Map<String, dynamic>> sendWhatsappOtp(String phone) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/send-otp'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'phone': phone}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data;
+    }
+    throw Exception(_extractApiError(data, 'Failed to send WhatsApp OTP'));
+  }
+
+  static Future<Map<String, dynamic>> verifyWhatsappOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/verify-otp'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'phone': phone, 'otp': otp}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data;
+    }
+    throw Exception(_extractApiError(data, 'Invalid OTP'));
+  }
+
+  static Future<Map<String, dynamic>> completeMobileRegistration({
+    required String phone,
+    required String verificationToken,
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/complete-registration'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'phone': phone,
+        'verification_token': verificationToken,
+        'name': name,
+        'email': email,
+        'password': password,
+        'device_name': 'mobile_app',
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('token', data['token']);
+      await prefs.setString('user', jsonEncode(data['user']));
+      return data;
+    }
+    throw Exception(_extractApiError(data, 'Failed to complete registration'));
+  }
+
   static Future<Map<String, dynamic>> login(
     String email,
     String password,
@@ -84,7 +184,7 @@ class ApiService {
       await prefs.setString('user', jsonEncode(data['user']));
       return data;
     } else {
-      throw Exception(data['message'] ?? 'Failed to login');
+      throw Exception(_extractApiError(data, 'Failed to login'));
     }
   }
 
