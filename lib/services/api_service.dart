@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -246,9 +245,6 @@ class ApiService {
     required String password,
     required String passwordConfirmation,
   }) async {
-    if (Platform.isIOS) {
-      throw Exception("Registration is not available on iOS. Please register on the web portal.");
-    }
     final response = await http.post(
       Uri.parse('$baseUrl/register'),
       headers: {
@@ -712,29 +708,5 @@ class ApiService {
     final response = await http.get(Uri.parse(url), headers: headers);
     _handleResponse(response);
     return response;
-  }
-
-  static Future<Map<String, dynamic>> verifySubscription({
-    required String platform,
-    required String productId,
-    required String verificationToken,
-  }) async {
-    final headers = await _getHeaders();
-    final response = await http.post(
-      Uri.parse('$baseUrl/subscription/verify'),
-      headers: headers,
-      body: jsonEncode({
-        'platform': platform,
-        'product_id': productId,
-        'verification_token': verificationToken,
-      }),
-    );
-    _handleResponse(response);
-    final data = jsonDecode(response.body);
-    if (response.statusCode == 200) {
-      return data;
-    } else {
-      throw Exception(data['message'] ?? 'Subscription verification failed');
-    }
   }
 }

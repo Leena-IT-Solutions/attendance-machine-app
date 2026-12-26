@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/auth_provider.dart';
-import '../services/iap_service.dart';
 import 'home_screen.dart';
 import 'employee_screen.dart';
 import 'reports_screen.dart';
@@ -34,15 +33,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (mounted) {
         context.read<SettingsProvider>().fetchSettingsFromServer();
         context.read<AuthProvider>().fetchProfile();
-        IapService.instance.initialize(context);
       }
     });
-  }
-
-  @override
-  void dispose() {
-    IapService.instance.dispose();
-    super.dispose();
   }
 
   void _onItemTapped(int index) {

@@ -1,12 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
-import '../providers/auth_provider.dart';
 import 'add_edit_employee_screen.dart';
-import 'subscription_screen.dart';
 
 class EmployeeScreen extends StatefulWidget {
   const EmployeeScreen({super.key});
@@ -203,37 +200,6 @@ class _EmployeeScreenState extends State<EmployeeScreen> {
   }
 
   void _navigateToAddEdit({Map<String, dynamic>? employee}) async {
-    if (employee == null) {
-      // Check employee registration limits
-      final authProvider = context.read<AuthProvider>();
-      final maxEmployees = authProvider.user?['max_employees'] ?? 2;
-      
-      if (_employees.length >= maxEmployees) {
-        final upgrade = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Limit Reached'),
-            content: Text('You have reached the maximum limit of $maxEmployees employees for your current plan. Please upgrade to add more.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('CANCEL')),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true), 
-                child: const Text('UPGRADE'),
-              ),
-            ],
-          ),
-        );
-        
-        if (upgrade == true && mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const SubscriptionScreen()),
-          );
-        }
-        return;
-      }
-    }
-
     final result = await Navigator.push(
       context,
       MaterialPageRoute(

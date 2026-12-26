@@ -6,7 +6,6 @@ import 'edit_profile_screen.dart';
 import 'change_password_screen.dart';
 import 'attendance_api_screen.dart';
 import 'shift_screen.dart';
-import 'subscription_screen.dart';
 import '../services/api_service.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -71,101 +70,6 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Premium Subscription/Upgrade Card
-          Card(
-            clipBehavior: Clip.antiAlias,
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF1E1B4B), // indigo-950
-                    Color(0xFF312E81), // indigo-900
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: (Colors.amber[400] ?? Colors.amber).withOpacity(0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.star,
-                      color: Colors.amber,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'YOUR SUBSCRIPTION',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                            color: Colors.amber,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _getPlanName(user?['max_employees']),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          _getPlanDetails(user?['max_employees']),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.indigo[100] ?? Colors.indigo,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.amber[500] ?? Colors.amber,
-                      foregroundColor: const Color(0xFF1E1B4B),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    ),
-                    child: const Text(
-                      'Upgrade',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 24),
 
           const Text(
@@ -211,15 +115,6 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const ShiftScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.star_outline, color: Colors.indigo),
-            title: const Text('Subscription Plans'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
             ),
           ),
 
@@ -408,27 +303,6 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _getPlanName(dynamic maxEmployees) {
-    if (maxEmployees == null) return 'Free Tier';
-    final limit = int.tryParse(maxEmployees.toString()) ?? 2;
-    if (limit <= 2) return 'Free Tier';
-    if (limit == 5) return 'Bronze Plan';
-    if (limit == 10) return 'Silver Plan';
-    if (limit == 20) return 'Gold Plan';
-    if (limit == 50) return 'Platinum Plan';
-    if (limit == 100) return 'Diamond Plan';
-    if (limit >= 999999) return 'Enterprise Plan';
-    return 'Premium Plan ($limit)';
-  }
-
-  String _getPlanDetails(dynamic maxEmployees) {
-    if (maxEmployees == null) return 'Up to 2 employees allowed';
-    final limit = int.tryParse(maxEmployees.toString()) ?? 2;
-    if (limit <= 2) return 'Up to 2 employees allowed';
-    if (limit >= 999999) return 'Unlimited employees allowed';
-    return 'Up to $limit employees allowed';
   }
 
   void _showDeleteAccountDialog(BuildContext context) {
