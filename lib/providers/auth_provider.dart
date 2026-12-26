@@ -42,6 +42,25 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> resetPasswordWithOtp({
+    required String phone,
+    required String verificationToken,
+    required String password,
+  }) async {
+    try {
+      final data = await ApiService.resetPasswordWithOtp(
+        phone: phone,
+        verificationToken: verificationToken,
+        password: password,
+      );
+      _user = data['user'];
+      _isAuthenticated = true;
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> completeMobileRegistration({
     required String phone,
     required String verificationToken,

@@ -4,9 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
-import 'forgot_password_screen.dart';
 
-enum _AuthFlowStep { mobile, password, otp, profile }
+enum _AuthFlowStep { mobile, password, otp, profile, resetPassword }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordFormKey = GlobalKey<FormState>();
   final _otpFormKey = GlobalKey<FormState>();
   final _profileFormKey = GlobalKey<FormState>();
+  final _resetPwFormKey = GlobalKey<FormState>();
 
   final _phoneController = TextEditingController();
   final _loginPasswordController = TextEditingController();
@@ -27,8 +27,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _newPasswordController = TextEditingController();
+  final _resetPasswordController = TextEditingController();
 
   _AuthFlowStep _step = _AuthFlowStep.mobile;
+  bool _isResetPasswordMode = false;
   String _normalizedPhone = '';
   String _firstName = '';
   String _verificationToken = '';
@@ -37,6 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _obscureLoginPw = true;
   bool _obscureNewPw = true;
+  bool _obscureResetPw = true;
 
   int _resendSeconds = 0;
   Timer? _resendTimer;
@@ -50,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _newPasswordController.dispose();
+    _resetPasswordController.dispose();
     super.dispose();
   }
 
@@ -97,8 +101,10 @@ class _LoginScreenState extends State<LoginScreen> {
     _resendTimer?.cancel();
     setState(() {
       _step = _AuthFlowStep.mobile;
+      _isResetPasswordMode = false;
       _loginPasswordController.clear();
       _otpController.clear();
+      _resetPasswordController.clear();
       _verificationToken = '';
       _devOtpHint = null;
     });
@@ -118,6 +124,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       setState(() {
         _normalizedPhone = phone;
+        _isResetPasswordMode = false;
         if (exists) {
           _firstName = result['first_name']?.toString() ?? '';
           _step = _AuthFlowStep.password;
@@ -155,12 +162,51 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _handleStartForgotPassword() async {
+    if (_isLoading || _normalizedPhone.isEmpty) return;
+    FocusScope.of(context).unfocus();
+
+    setState(() => _isLoading = true);
+    try {
+      final result = await ApiService.sendForgotPasswordOtp(
+        _normalizedPhone,
+        resend: false,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        _isResetPasswordMode = true;
+        _otpController.clear();
+        _devOtpHint = result['dev_otp']?.toString();
+        _step = _AuthFlowStep.otp;
+      });
+      _startResendTimer((result['resend_in'] as num?)?.toInt() ?? 30);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Password reset OTP sent to your WhatsApp!'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.green[700],
+        ),
+      );
+    } catch (e) {
+      _showError(_cleanError(e));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   Future<void> _handleResendOtp() async {
     if (_isLoading || _resendSeconds > 0) return;
 
     setState(() => _isLoading = true);
     try {
-      final result = await ApiService.sendWhatsappOtp(_normalizedPhone);
+      final result = _isResetPasswordMode
+          ? await ApiService.sendForgotPasswordOtp(
+              _normalizedPhone,
+              resend: true,
+            )
+          : await ApiService.sendWhatsappOtp(_normalizedPhone);
       if (!mounted) return;
       setState(() {
         if (result['dev_otp'] != null) {
@@ -196,7 +242,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _resendTimer?.cancel();
       setState(() {
         _verificationToken = result['verification_token']?.toString() ?? '';
-        _step = _AuthFlowStep.profile;
+        _step = _isResetPasswordMode
+            ? _AuthFlowStep.resetPassword
+            : _AuthFlowStep.profile;
       });
     } catch (e) {
       _showError(_cleanError(e));
@@ -217,6 +265,24 @@ class _LoginScreenState extends State<LoginScreen> {
         name: _nameController.text.trim(),
         email: _emailController.text.trim(),
         password: _newPasswordController.text,
+      );
+    } catch (e) {
+      _showError(_cleanError(e));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleResetPasswordSubmit() async {
+    if (!_resetPwFormKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+
+    setState(() => _isLoading = true);
+    try {
+      await context.read<AuthProvider>().resetPasswordWithOtp(
+        phone: _normalizedPhone,
+        verificationToken: _verificationToken,
+        password: _resetPasswordController.text,
       );
     } catch (e) {
       _showError(_cleanError(e));
@@ -345,6 +411,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return _buildOtpStep();
       case _AuthFlowStep.profile:
         return _buildProfileStep();
+      case _AuthFlowStep.resetPassword:
+        return _buildResetPasswordStep();
     }
   }
 
@@ -488,12 +556,9 @@ class _LoginScreenState extends State<LoginScreen> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-              ),
+              onPressed: _isLoading ? null : _handleStartForgotPassword,
               child: const Text(
-                'Forgot Password?',
+                'Forgot Password? Reset via WhatsApp',
                 style: TextStyle(
                   color: Color(0xFF4F46E5),
                   fontWeight: FontWeight.w700,
@@ -512,29 +577,33 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // --- STEP 2B: NEW MOBILE -> VERIFY WHATSAPP OTP ---
+  // --- STEP 2B: VERIFY WHATSAPP OTP (NEW REGISTRATION OR PASSWORD RESET) ---
 
   Widget _buildOtpStep() {
     return Form(
       key: _otpFormKey,
       child: Column(
-        key: const ValueKey('step_otp'),
+        key: ValueKey('step_otp_$_isResetPasswordMode'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildProgressDots(activeStep: 2),
           const SizedBox(height: 14),
-          const Text(
-            'Verify WhatsApp OTP',
-            style: TextStyle(
+          Text(
+            _isResetPasswordMode
+                ? 'Reset Password via WhatsApp'
+                : 'Verify WhatsApp OTP',
+            style: const TextStyle(
               fontSize: 21,
               fontWeight: FontWeight.w800,
               color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'New mobile number — verify once to create your account',
-            style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+          Text(
+            _isResetPasswordMode
+                ? 'Verify the 6-digit code sent to your WhatsApp to set a new password'
+                : 'New mobile number — verify once to create your account',
+            style: const TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 16),
           _buildPhoneSummaryChip(verified: false),
@@ -559,9 +628,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'We sent a 6-digit verification code to your WhatsApp.',
-                        style: TextStyle(
+                      Text(
+                        _isResetPasswordMode
+                            ? 'We sent a 6-digit password reset code to your WhatsApp.'
+                            : 'We sent a 6-digit verification code to your WhatsApp.',
+                        style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF065F46),
@@ -645,7 +716,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // --- STEP 3: COMPLETE PROFILE (NAME, EMAIL, PASSWORD) & LOGIN ---
+  // --- STEP 3A: COMPLETE PROFILE (NAME, EMAIL, PASSWORD) & LOGIN ---
 
   Widget _buildProfileStep() {
     return Form(
@@ -731,6 +802,69 @@ class _LoginScreenState extends State<LoginScreen> {
           _buildPrimaryButton(
             label: 'COMPLETE & SIGN IN',
             onPressed: _handleCompleteProfile,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- STEP 3B: SET NEW PASSWORD AFTER WHATSAPP OTP RESET ---
+
+  Widget _buildResetPasswordStep() {
+    return Form(
+      key: _resetPwFormKey,
+      child: Column(
+        key: const ValueKey('step_reset_pw'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildProgressDots(activeStep: 3),
+          const SizedBox(height: 14),
+          const Text(
+            'Set New Password',
+            style: TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Enter a new password to update your account and sign straight in',
+            style: TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 16),
+          _buildPhoneSummaryChip(verified: true),
+          const SizedBox(height: 18),
+          TextFormField(
+            controller: _resetPasswordController,
+            obscureText: _obscureResetPw,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _handleResetPasswordSubmit(),
+            decoration: _inputDecoration(
+              label: 'New Password',
+              hint: 'Minimum 8 characters',
+              prefixIcon: Icons.lock_reset_rounded,
+              suffixWidget: IconButton(
+                icon: Icon(
+                  _obscureResetPw
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: const Color(0xFF64748B),
+                ),
+                onPressed: () =>
+                    setState(() => _obscureResetPw = !_obscureResetPw),
+              ),
+            ),
+            validator: (val) => (val == null || val.length < 8)
+                ? 'Password must be at least 8 characters'
+                : null,
+          ),
+          const SizedBox(height: 24),
+          _buildPrimaryButton(
+            label: 'UPDATE PASSWORD & SIGN IN',
+            onPressed: _handleResetPasswordSubmit,
           ),
         ],
       ),

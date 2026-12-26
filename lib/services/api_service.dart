@@ -158,6 +158,57 @@ class ApiService {
     throw Exception(_extractApiError(data, 'Failed to complete registration'));
   }
 
+  static Future<Map<String, dynamic>> sendForgotPasswordOtp(
+    String phone, {
+    bool resend = false,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/forgot-password/send-otp'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({'phone': phone, 'resend': resend}),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      return data;
+    }
+    throw Exception(
+      _extractApiError(data, 'Failed to send password reset OTP'),
+    );
+  }
+
+  static Future<Map<String, dynamic>> resetPasswordWithOtp({
+    required String phone,
+    required String verificationToken,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/forgot-password/reset'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'phone': phone,
+        'verification_token': verificationToken,
+        'password': password,
+        'device_name': 'mobile_app',
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 200) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('token', data['token']);
+      await prefs.setString('user', jsonEncode(data['user']));
+      return data;
+    }
+    throw Exception(_extractApiError(data, 'Failed to reset password'));
+  }
+
   static Future<Map<String, dynamic>> login(
     String email,
     String password,
